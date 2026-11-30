@@ -1,5 +1,5 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { PRO_UI } from './pro';
 import type BasesCheckboxRouterPlugin from './main';
 import { helloSettingItems } from './hello/settings';
@@ -12,6 +12,9 @@ export class RouterSettingTab extends PluginSettingTab {
 	}
 
 	productSettingDefinitions(): SettingDefinitionItem[] {
-		return this.router.pro ? sponsorsSettingItems(this.router.pro, PRO_UI) : [];
+		return [
+			{ name: 'Pro catalog value', visible: () => !this.router.pro || proNoticeKind(this.router.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'bases-checkbox-router', surface: 'settings', detail: PRO_UI.proSummary }); } },
+			...(this.router.pro ? sponsorsSettingItems(this.router.pro, PRO_UI) : []),
+		];
 	}
 }
