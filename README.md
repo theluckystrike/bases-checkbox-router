@@ -105,7 +105,3 @@ After a successful check, Pro can work offline for up to 14 days. Sign out or a 
 ## Support
 
 Report problems in this repository's issue tracker. Include the Obsidian version, the key order, and a small sample of the affected properties. Remove private text first. The publisher is theluckystrike at notemods.com. The source uses the MIT license.
-
-## Offline editor tools
-
-Browse 489 offline zero-cloud Open VSX extensions for Cursor, Windsurf, VSCodium, Trae, and VS Code at [vscode.zovo.one/open-vsx](https://vscode.zovo.one/open-vsx/). Direct `.vsix` sideload builds live on [GitHub Releases](https://github.com/theluckystrike/awesome-offline-vscode-cursor-tools/releases/tag/vsix-mirror-2026-12).
