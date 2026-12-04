@@ -13,7 +13,23 @@ export class RouterSettingTab extends PluginSettingTab {
 
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
-			{ name: 'Pro catalog value', visible: () => !this.router.pro || proNoticeKind(this.router.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'bases-checkbox-router', surface: 'settings', detail: PRO_UI.proSummary }); } },
+			{
+				name: 'Pro catalog value',
+				visible: () => !this.router.pro || proNoticeKind(this.router.pro) === 'pitch',
+				render: (setting: Setting) => {
+					setting.settingEl.empty();
+					renderProValueCard(setting.settingEl, {
+						pluginId: 'bases-checkbox-router',
+						surface: 'settings',
+						detail: PRO_UI.proSummary,
+						proFeatures: [
+							'Save note-type routing rules such as book=read and movie=watched for the main Status column',
+							'Add extra routed Boolean columns with their own independent key priority lists',
+							'Display the exact source property key beside each routed control across every column',
+						],
+					});
+				},
+			},
 			...(this.router.pro ? sponsorsSettingItems(this.router.pro, PRO_UI) : []),
 		];
 	}
