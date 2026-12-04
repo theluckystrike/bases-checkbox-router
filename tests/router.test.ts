@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import vectors from './vectors/bases-checkbox-router.json';
-import { applyChange, columns, keysFrom, routeKeys, select, StaleWrite, WriteGate, type Column } from '../src/router';
+import { applyChange, columns, keysFrom, normalizeMarkdownForFrontmatter, routeKeys, select, StaleWrite, WriteGate, type Column } from '../src/router';
 import { bindPro, isPro, onProChange, resetPro, SPONSORS } from '../src/pro';
 
 afterEach(resetPro);
@@ -82,4 +82,26 @@ it('writes an own __proto__ property without changing the prototype', () => {
  applyChange(fm, { label: 'Status', keys: ['__proto__'], rules: [] }, { key: '__proto__', value: false }, true);
  expect(Object.getPrototypeOf(fm)).toBe(Object.prototype);
  expect(Object.getOwnPropertyDescriptor(fm, '__proto__')?.value).toBe(true);
+});
+
+it('normalizes UTF-8 BOM and CRLF/CR line endings for frontmatter parsing', () => {
+	expect(normalizeMarkdownForFrontmatter('\uFEFF---\r\nwatched: true\r\n---\r\nBody\r\n')).toBe('---\nwatched: true\n---\nBody\n');
+	expect(normalizeMarkdownForFrontmatter('---\rread: false\r---\rBody')).toBe('---\nread: false\n---\nBody');
+	expect(normalizeMarkdownForFrontmatter(null)).toBe('');
+	expect(normalizeMarkdownForFrontmatter(undefined)).toBe('');
+	expect(normalizeMarkdownForFrontmatter('')).toBe('');
+});
+
+it('guards select, routeKeys, columns, and applyChange against null and malformed inputs', () => {
+	expect(select({ watched: true }, null as never)).toBeNull();
+	expect(select({ watched: true }, ['', null as never, 'watched'])).toEqual({ key: 'watched', value: true });
+	expect(routeKeys(['not-an-object'], ['watched'], ['book=read'])).toEqual(['watched']);
+	expect(routeKeys({ type: 'book' }, null as never, [null as never, 'book=read'])).toEqual(['read']);
+	expect(routeKeys({ type: 'book' }, ['watched'], null as never)).toEqual(['watched']);
+	expect(columns({ keys: null as never, rules: null as never, extra: [null as never, 'Review=reviewed'], pro: true })).toEqual([
+		{ label: 'Status', keys: [], rules: [] },
+		{ label: 'Review', keys: ['reviewed'], rules: [] },
+	]);
+	expect(() => applyChange({ watched: false }, column, { key: 'watched', value: false }, 'true' as never)).toThrow(StaleWrite);
+	expect(() => applyChange({ watched: false }, null as never, { key: 'watched', value: false }, true)).toThrow(StaleWrite);
 });

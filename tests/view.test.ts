@@ -194,3 +194,34 @@ it('leaves controls inactive when the saved key list is empty', async () => {
 	expect(view.root.querySelector('[data-source-key]')?.getAttribute('aria-disabled')).toBe('true');
 	expect(view.root.textContent).toContain('No valid key');
 });
+
+it('reads frontmatter from notes with a UTF-8 BOM and CRLF line endings', async () => {
+	const { view } = await setup('\uFEFF---\r\nwatched: true\r\n---\r\nWindows body.\r\n');
+	expect(view.root.querySelector('[data-source-key]')?.getAttribute('data-source-key')).toBe('watched');
+	expect(view.root.querySelector('[data-source-key]')?.getAttribute('aria-checked')).toBe('true');
+	expect(view.root.querySelector('[data-source-key]')?.getAttribute('aria-disabled')).toBe('false');
+});
+
+it('handles uppercase MD extensions and ignores change calls after unload', async () => {
+	const app = App.createConfigured__({ files: { 'Upper.MD': '---\nwatched: false\n---\nBody\n' } });
+	const plugin = { writes: new WriteGate<unknown>(), views: new Set<RouterView>() };
+	const view = new RouterView({ app } as never, document.createElement('div'), plugin as never);
+	view.config = { get: () => undefined } as never;
+	const file = app.vault.getFileByPath('Upper.MD')!;
+	view.data = { data: [{ file }] } as never;
+	view.onload(); await view.refresh();
+	expect(view.root.querySelector('[data-source-key]')?.getAttribute('data-source-key')).toBe('watched');
+	const process = vi.spyOn(app.fileManager, 'processFrontMatter');
+	view.onunload();
+	await view.change(file as never, view.getColumns()[0]!, { key: 'watched', value: false }, true);
+	expect(process).not.toHaveBeenCalled();
+});
+
+it('recovers the refresh queue after malformed data', async () => {
+	const { view, file } = await setup();
+	view.data = { data: null } as never;
+	await view.refresh();
+	view.data = { data: [{ file }] } as never;
+	await view.refresh();
+	expect(view.root.querySelector('[data-source-key]')?.getAttribute('data-source-key')).toBe('watched');
+});

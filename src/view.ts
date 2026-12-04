@@ -1,7 +1,7 @@
 import { BasesView, Keymap, Notice, ToggleComponent, getFrontMatterInfo, parseYaml, type BasesAllOptions, type QueryController, type TFile } from 'obsidian';
 import type BasesCheckboxRouterPlugin from './main';
 import { isPro, onProChange, proNotice, PRO_OPTIONS } from './pro';
-import { applyChange, columns, keysFrom, routeKeys, select, StaleWrite, type Column, type Selection } from './router';
+import { applyChange, columns, keysFrom, normalizeMarkdownForFrontmatter, routeKeys, select, StaleWrite, type Column, type Selection } from './router';
 
 export function viewOptions(): BasesAllOptions[] {
 	return [
@@ -31,24 +31,26 @@ export class RouterView extends BasesView {
 		this.plugin.views.add(this);
 		this.register(onProChange(() => this.draw()));
 	}
-	onunload(): void { this.alive = false; this.generation++; this.plugin.views.delete(this); this.root.empty(); }
-	onDataUpdated(): void { void this.refresh(); }
+	onunload(): void { this.alive = false; this.generation++; this.messages.clear(); this.plugin.views.delete(this); this.root.empty(); }
+	onDataUpdated(): void { if (this.alive) void this.refresh(); }
 	getColumns(): Column[] {
-		return columns({ keys: keysFrom(this.config.get('routerKeys') ?? ['watched', 'read']), rules: keysFrom(this.config.get('routerRules')), extra: keysFrom(this.config.get('routerColumns')), pro: isPro() });
+		const config = this.config as BasesView['config'] | undefined;
+		return columns({ keys: keysFrom(config?.get('routerKeys') ?? ['watched', 'read']), rules: keysFrom(config?.get('routerRules')), extra: keysFrom(config?.get('routerColumns')), pro: isPro() });
 	}
 	/** Read the file, not a cache that can still contain the value from before a write. */
 	refresh(): Promise<void> {
-		this.refreshQueue = this.refreshQueue.then(() => this.readRows());
+		this.refreshQueue = this.refreshQueue.catch(() => undefined).then(() => this.readRows());
 		return this.refreshQueue;
 	}
 	private async readRows(): Promise<void> {
-		if (!(this.data as BasesView['data'] | undefined)) return;
+		const data = this.data as BasesView['data'] | undefined;
+		if (!this.alive || !data || !Array.isArray(data.data)) return;
 		const generation = this.generation;
-		const rows = await Promise.all(this.data.data.map(async ({ file }): Promise<Row> => {
+		const rows = await Promise.all(data.data.map(async ({ file }): Promise<Row> => {
 			// Bases can list every file. Only Markdown has frontmatter; do not load media as text.
-			if (file.extension !== 'md') return { file, fm: {} };
+			if (typeof file.extension !== 'string' || file.extension.toLowerCase() !== 'md') return { file, fm: {} };
 			try {
-				const content = await this.app.vault.read(file);
+				const content = normalizeMarkdownForFrontmatter(await this.app.vault.read(file));
 				const info = getFrontMatterInfo(content);
 				const fm: unknown = info.exists ? parseYaml(info.frontmatter) : {};
 				return { file, fm };
@@ -111,7 +113,7 @@ export class RouterView extends BasesView {
 		toggle.onChange(next => { if (chosen) void this.change(row.file, column, chosen, next); });
 	}
 	async change(file: TFile, column: Column, prior: Selection, next: boolean): Promise<void> {
-		if (this.plugin.writes.pending.has(file)) return;
+		if (!this.alive || this.plugin.writes.pending.has(file)) return;
 		this.messages.delete(file.path);
 		try {
 			await this.plugin.writes.run(file, async () => {
@@ -124,7 +126,7 @@ export class RouterView extends BasesView {
 			}, async () => { await Promise.all([...this.plugin.views].map(view => view.refresh())); });
 		} catch (error) {
 			const message = error instanceof StaleWrite ? error.message : 'Write failed. The row was refreshed. Check the note before you try again.';
-			this.messages.set(file.path, message);
+			if (this.alive) this.messages.set(file.path, message);
 			new Notice(message);
 		} finally { for (const view of this.plugin.views) view.draw(); }
 	}

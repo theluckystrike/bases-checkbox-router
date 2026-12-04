@@ -12,7 +12,9 @@ export default class BasesCheckboxRouterPlugin extends Plugin {
 	pro: SponsorsManager | null = null;
 	readonly writes = new WriteGate<TFile>();
 	readonly views = new Set<RouterView>();
+	private unloaded = false;
 	onload(): void {
+		this.unloaded = false;
 		// First: "What's new" reads its state before the settings load (packages/hello). It does not wait.
 		setupHello(this, WHATS_NEW);
 		const pro = createGitHubSponsors(this.app, this.manifest.id, SPONSORS, this);
@@ -28,20 +30,30 @@ export default class BasesCheckboxRouterPlugin extends Plugin {
 			options: viewOptions,
 		});
 		this.app.workspace.onLayoutReady(() => {
-			void this.reopenStaleBases().catch(() => new Notice('Close and reopen the base to load the checkbox router.'));
+			if (this.unloaded) return;
+			void this.reopenStaleBases().catch(() => {
+				if (!this.unloaded) new Notice('Close and reopen the base to load the checkbox router.');
+			});
 			void pro.refresh();
-			this.registerInterval(window.setInterval(() => void pro.refresh(), 6 * 60 * 60 * 1000));
+			this.registerInterval(window.setInterval(() => { if (!this.unloaded) void pro.refresh(); }, 6 * 60 * 60 * 1000));
 		});
 	}
 	/** Bases can keep a view from the prior plugin instance after a reload. */
 	async reopenStaleBases(): Promise<void> {
 		for (const leaf of this.app.workspace.getLeavesOfType('bases')) {
+			if (this.unloaded) return;
 			const container = leaf.view.containerEl;
 			if (!container.querySelector('.bcr-view') || [...this.views].some(view => container.contains(view.root))) continue;
 			const state = leaf.getViewState();
 			await leaf.setViewState({ type: 'empty' });
+			if (this.unloaded) return;
 			await leaf.setViewState(state);
 		}
 	}
-	onunload(): void { resetPro(); }
+	onunload(): void {
+		this.unloaded = true;
+		this.views.clear();
+		this.pro = null;
+		resetPro();
+	}
 }
